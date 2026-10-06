@@ -22,6 +22,7 @@ BACKUPS="${BACKUPS:-true}"
 BACKUP_SHORT="${BACKUP_SHORT:-7200}"
 BACKUP_LONG="${BACKUP_LONG:-43200}"
 STEAM_BETA="${STEAM_BETA:-}"
+BEPINEX="${BEPINEX:-false}"
 
 INSTALL_DIR="${INSTALL_DIR:-/valheim}"
 # Overridable so test.sh can exercise the validation without writing to /config.
@@ -107,6 +108,35 @@ if [[ -n "$WORLD_SEED" ]]; then
     echo "==> Creating world '$WORLD_NAME' with seed '$WORLD_SEED'"
     mkworld.sh "$WORLD_NAME" "$WORLD_SEED" "$fwl"
   fi
+fi
+
+# BepInEx. The loader and plugins ship in the image and are re-copied on every boot,
+# so the image stays the single source of truth: steamcmd leaves directories it does
+# not own alone, which would otherwise strand a removed mod's DLL in the install
+# volume forever. Plugin configs are generated under BepInEx/config on first run and
+# are never overwritten, so in-game tuning survives a restart.
+if [[ "$BEPINEX" == "true" ]]; then
+  if [[ ! -d /opt/bepinex ]]; then
+    echo "FATAL: BEPINEX=true but this image ships no /opt/bepinex." >&2
+    exit 1
+  fi
+  echo "==> BepInEx: installing loader and plugins into $INSTALL_DIR"
+  rm -rf "$INSTALL_DIR/BepInEx/core" "$INSTALL_DIR/BepInEx/plugins" "$INSTALL_DIR/doorstop_libs"
+  mkdir -p "$INSTALL_DIR/BepInEx/config"
+  cp -a /opt/bepinex/BepInEx/core /opt/bepinex/BepInEx/plugins "$INSTALL_DIR/BepInEx/"
+  cp -a /opt/bepinex/doorstop_libs "$INSTALL_DIR/doorstop_libs"
+  cp -an /opt/bepinex/BepInEx/config/. "$INSTALL_DIR/BepInEx/config/" 2>/dev/null || true
+  for plugin in "$INSTALL_DIR"/BepInEx/plugins/*.dll; do
+    echo "    plugin: $(basename "$plugin")"
+  done
+
+  # Doorstop 4 variable names, taken from the pack's own start_server_bepinex.sh.
+  # That script relies on the game dir being the working directory; we exec the
+  # binary by absolute path, so these are absolute too.
+  export DOORSTOP_ENABLED=1
+  export DOORSTOP_TARGET_ASSEMBLY="$INSTALL_DIR/BepInEx/core/BepInEx.Preloader.dll"
+  export LD_PRELOAD="libdoorstop_x64.so${LD_PRELOAD:+:$LD_PRELOAD}"
+  export LD_LIBRARY_PATH="$INSTALL_DIR/doorstop_libs${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 fi
 
 export LD_LIBRARY_PATH="$INSTALL_DIR/linux64:${LD_LIBRARY_PATH:-}"

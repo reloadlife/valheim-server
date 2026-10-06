@@ -41,7 +41,7 @@ jobs:
     needs: lint
     if: github.event_name != 'workflow_dispatch' || inputs.smoke_test
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
@@ -67,6 +67,7 @@ jobs:
             -e WORLD_KEYS="nobuildcost" \
             -e ADMIN_IDS="76561198000000001,76561198000000002" \
             -v "$PWD/data:/config" \
+            -v smokeinstall:/valheim \
             valheim:smoke
 
           # Steam pulls ~1.5 GB before the server starts.
@@ -120,6 +121,42 @@ jobs:
           docker stop -t 90 smoke
           docker logs smoke 2>&1 | grep -q "Stopping, saving world" \
             || { echo "::error::SIGTERM was not translated to SIGINT"; exit 1; }
+
+      # Mods are the one part of this image that runs third-party code, and a loader
+      # breaks silently: the server boots fine with the plugin simply never loaded.
+      # Reuses the install volume above, so this costs a boot and not another 1.5 GB.
+      - name: Boot with BepInEx and verify the plugin loads
+        run: |
+          mkdir -p data-mods && chmod 777 data-mods
+          docker run -d --name smoke-mods \
+            -e SERVER_NAME="Smoke Mods" \
+            -e SERVER_PASSWORD="smoketest123" \
+            -e WORLD_NAME="ModWorld" \
+            -e SERVER_PUBLIC=0 \
+            -e BEPINEX=true \
+            -e UPDATE_ON_START=false \
+            -v "$PWD/data-mods:/config" \
+            -v smokeinstall:/valheim \
+            valheim:smoke
+
+          for _ in $(seq 1 40); do
+            if docker logs smoke-mods 2>&1 | grep -qiE "(Load world|ZNet\.LoadWorld): ModWorld"; then
+              break
+            fi
+            if docker logs smoke-mods 2>&1 | grep -qE "^FATAL|Error! App"; then
+              docker logs smoke-mods; exit 1
+            fi
+            sleep 15
+          done
+
+          log=$(docker logs smoke-mods 2>&1)
+          echo "$log" | grep -q "BepInEx" \
+            || { echo "::error::BepInEx loader never ran"; echo "$log" | tail -40; exit 1; }
+          echo "$log" | grep -qi "networkperformancesystem" \
+            || { echo "::error::NetworkPerformanceSystem plugin never loaded"; echo "$log" | tail -40; exit 1; }
+          echo "$log" | grep -qiE "(Load world|ZNet\.LoadWorld): ModWorld" \
+            || { echo "::error::modded server never loaded its world"; echo "$log" | tail -40; exit 1; }
+          echo "loader and plugin came up"
 
   build:
     needs: [lint, smoke]

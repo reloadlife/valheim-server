@@ -112,6 +112,33 @@ didn't work.
 | `BACKUP_SHORT` | `7200` | Seconds between short-interval backups. Ignored when `BACKUPS=false`. |
 | `BACKUP_LONG` | `43200` | Seconds between long-interval backups. Ignored when `BACKUPS=false`. |
 
+### Mods
+
+| Variable | Default | What it does |
+| --- | --- | --- |
+| `BEPINEX` | `false` | `true` starts the server under the BepInEx loader with the plugins baked into the image. `false` runs vanilla, and the mod files sit unused in `/opt/bepinex`. |
+
+The image pins three Thunderstore packages by version **and** sha256, because a
+Thunderstore version can be re-uploaded in place and anything here runs as server
+code. They are build args in the [Dockerfile](Dockerfile) — bump a version and its
+hash together:
+
+| Package | Version | Why |
+| --- | --- | --- |
+| [BepInExPack_Valheim](https://thunderstore.io/c/valheim/p/denikson/BepInExPack_Valheim/) | 5.4.2351 | The loader itself (Doorstop 4.4.0). |
+| [Jotunn](https://thunderstore.io/c/valheim/p/ValheimModding/Jotunn/) | 2.30.2 | Library the plugin below depends on. |
+| [NetworkPerformanceSystem](https://thunderstore.io/c/valheim/p/MidnightMods/NetworkPerformanceSystem/) | 1.15.0 | Per-peer RTT and bandwidth estimates, pre-emptive object ownership transfer, local-only broadcasts for things like footsteps. Aimed at one high-ping player dragging down everyone in an area. |
+
+`NetworkPerformanceSystem` works server-side only, so **clients install nothing** —
+which also covers console players, who cannot mod at all. Plugin settings are written
+to `BepInEx/config` in the install volume on the first modded boot and are never
+overwritten afterwards, so tuning survives restarts. Changing `INSTALL_DIR` starts that
+config from scratch.
+
+Mods are the one thing here that runs third-party code: CI boots a modded server on
+every push and fails if the loader or the plugin does not come up, but nobody audits
+the plugin's source. `BEPINEX=false` plus a restart is the whole rollback.
+
 ### Paths
 
 Overridable but rarely worth changing — the compose volumes already map them.
