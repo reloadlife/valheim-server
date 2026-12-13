@@ -47,7 +47,9 @@ FROM steamcmd/steamcmd:ubuntu-24
 # Valheim dedicated server: Steam app 896660, runs against the client's app id (892970).
 ENV DEBIAN_FRONTEND=noninteractive
 
+# upgrade: the steamcmd base lags Ubuntu's security pocket (libc6, apt, dbus CVEs).
 RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
     && apt-get install -y --no-install-recommends \
         ca-certificates \
         libatomic1 \
