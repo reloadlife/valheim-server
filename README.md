@@ -20,6 +20,10 @@ docker compose logs -f
 First boot downloads ~1.5 GB from Steam and takes a few minutes. The server is ready
 when the log prints `Game server connected`.
 
+If the log says `Steamcmd needs to be online to update` but the machine is online, check
+`docker version`. Docker Engine 29.4.2 blocks a system call that steamcmd needs; update
+to 29.4.3 or later.
+
 Then open **UDP 2456 and 2457** on your firewall/router and connect from Valheim via
 *Join Game → Join IP* using `your.server.ip:2456`.
 

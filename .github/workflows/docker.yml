@@ -40,7 +40,10 @@ jobs:
   smoke:
     needs: lint
     if: github.event_name != 'workflow_dispatch' || inputs.smoke_test
-    runs-on: ubuntu-latest
+    # Not ubuntu-latest: ubuntu-26.04 runners ship Docker 29.4.2, whose seccomp profile
+    # blocks socketcall(2). steamcmd is 32-bit and needs it, so it reports that it is
+    # offline. Fixed in Docker 29.4.3; go back once the runner image has that.
+    runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
