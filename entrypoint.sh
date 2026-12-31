@@ -63,6 +63,8 @@ if [[ "$UPDATE_ON_START" == "true" || ! -x "$INSTALL_DIR/valheim_server.x86_64" 
     fi
     if (( attempt == 3 )); then
       echo "FATAL: steamcmd could not install app 896660 after 3 attempts." >&2
+      echo "If it said 'Steamcmd needs to be online to update', check the host's Docker version:" >&2
+      echo "29.4.2 blocks a system call steamcmd needs. Docker 29.4.3 or later fixes it." >&2
       exit 1
     fi
     echo "==> steamcmd failed (attempt $attempt/3), retrying in 15s..."
